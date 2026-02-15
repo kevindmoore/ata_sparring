@@ -314,19 +314,46 @@ class _SingleRoundScoringScreenState extends State<SingleRoundScoringScreen> {
           _timer?.cancel();
           _isRunning.value = false;
           if (mounted) {
-            setState(() {
-              _isMatchEnded = true;
-              _matchEndMessage = 'MATCH TIME ENDED';
-            });
+            final match = matchesSignal.value.firstWhere((m) => m.id == widget.matchId);
+            
+            // If scores are different, automatically complete the match
+            if (match.team1Score != match.team2Score) {
+              logMessage('SingleRoundScoringScreen: Time expired with different scores, auto-completing match');
+              
+              final winnerId = match.team1Score > match.team2Score
+                  ? match.team1Id
+                  : match.team2Id;
+              completeTournamentMatch(match.id, winnerId!);
+              
+              _syncToPresentation();
+              syncStateToRemote(
+                timeLeft: _timeLeft.value,
+                isMatchEnded: true,
+                matchEndMessage: 'MATCH COMPLETE',
+                useWhiteInsteadOfBlue: useWhiteInsteadOfBlueSignal.peek(),
+              );
+              
+              _sendTournamentResultsIfComplete();
+              
+              TournamentForegroundService.stopService();
+              context.router.pop();
+            } else {
+              // Scores are tied - wait for user to break the tie
+              logMessage('SingleRoundScoringScreen: Time expired with TIED scores, waiting for tie break');
+              setState(() {
+                _isMatchEnded = false; // Keep match open for tie breaking
+                _matchEndMessage = 'TIME ENDED - TIE';
+              });
 
-            TournamentForegroundService.stopService();
-            _syncToPresentation();
-            syncStateToRemote(
-              timeLeft: _timeLeft.value,
-              isMatchEnded: _isMatchEnded,
-              matchEndMessage: _matchEndMessage,
-              useWhiteInsteadOfBlue: useWhiteInsteadOfBlueSignal.peek(),
-            );
+              TournamentForegroundService.stopService();
+              _syncToPresentation();
+              syncStateToRemote(
+                timeLeft: _timeLeft.value,
+                isMatchEnded: false,
+                matchEndMessage: _matchEndMessage,
+                useWhiteInsteadOfBlue: useWhiteInsteadOfBlueSignal.peek(),
+              );
+            }
           }
         }
       });
@@ -667,6 +694,23 @@ class _SingleRoundScoringScreenState extends State<SingleRoundScoringScreen> {
               onAddPoints: addPoints,
               onStartMatch: startMatch,
               onEndMatch: () async {
+                logMessage('SingleRoundScoringScreen.onEndMatch: team1Score=${match.team1Score}, team2Score=${match.team2Score}');
+                
+                // Prevent ending match if scores are tied
+                if (match.team1Score == match.team2Score) {
+                  logMessage('SingleRoundScoringScreen.onEndMatch: SCORES ARE TIED - blocking');
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Cannot end match with a tie. Continue playing to determine a winner.'),
+                        duration: Duration(seconds: 3),
+                        backgroundColor: Colors.orange,
+                      ),
+                    );
+                  }
+                  return;
+                }
+
                 final winnerId = match.team1Score > match.team2Score
                     ? match.team1Id
                     : match.team2Id;

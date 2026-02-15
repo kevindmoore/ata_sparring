@@ -30,6 +30,8 @@
 	<string>This app needs microphone access to enable voice input for competitor names</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>This app needs speech recognition to convert your voice to text for competitor names</string>
+	<key>NSCameraUsageDescription</key>
+	<string>This app requires camera for scanning QR Codes.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lumberdash/lumberdash.dart';
 import 'package:sparring/sparring.dart';
 
 class SingleRoundControlPanel extends StatelessWidget {
@@ -188,18 +189,41 @@ class SingleRoundControlPanel extends StatelessWidget {
 
           const SizedBox(height: 30),
 
-          // NO "Next Round" button for single-round matches
-
-          // Just the End Match button
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.redAccent,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
+          // Show warning only when time is up AND scores are tied
+          if (timeLeft == 0 && match.team1Score == match.team2Score) ...[
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 16.0),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.warning_amber_rounded, color: Colors.orange, size: 24),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Scores are tied! Score more points to determine a winner.',
+                      style: TextStyle(
+                        color: Colors.orange,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ],
+              ),
             ),
-            onPressed: onEndMatch,
-            child: const Text('End Match'),
-          ),
+          ] else ...[
+            // Just the End Match button
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.redAccent,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
+              ),
+              onPressed: onEndMatch,
+              child: const Text('End Match'),
+            ),
+          ],
         ],
       ],
     );
@@ -250,23 +274,30 @@ class SingleRoundControlPanel extends StatelessWidget {
 
   Widget _buildScoringColumn(BuildContext context, bool isTeam1) {
     final color = isTeam1 ? Colors.red : Colors.blue;
+    // Buttons should be disabled until START ROUND is pressed (timer has started at least once)
+    // BUT keep them enabled if time is up and scores are tied (so they can break the tie)
+    final roundNotStarted = timeLeft == maxTime && !isRunning;
+    final shouldDisable = isMatchEnded || (roundNotStarted && !(timeLeft == 0 && match.team1Score == match.team2Score));
+    
+    logMessage('SingleRoundControlPanel._buildScoringColumn: timeLeft=$timeLeft, maxTime=$maxTime, isRunning=$isRunning, roundNotStarted=$roundNotStarted, isMatchEnded=$isMatchEnded, shouldDisable=$shouldDisable');
+    
     return Column(
       children: [
         ElevatedButton(
           style: ElevatedButton.styleFrom(backgroundColor: color.shade100),
-          onPressed: isMatchEnded ? null : () => onAddPoints(1, isTeam1),
+          onPressed: shouldDisable ? null : () => onAddPoints(1, isTeam1),
           child: const Text('+1 Point'),
         ),
         const SizedBox(height: 8),
         ElevatedButton(
           style: ElevatedButton.styleFrom(backgroundColor: color.shade200),
-          onPressed: isMatchEnded ? null : () => onAddPoints(2, isTeam1),
+          onPressed: shouldDisable ? null : () => onAddPoints(2, isTeam1),
           child: const Text('+2 Points'),
         ),
         const SizedBox(height: 8),
         ElevatedButton(
           style: ElevatedButton.styleFrom(backgroundColor: color.shade300),
-          onPressed: isMatchEnded ? null : () => onAddPoints(3, isTeam1),
+          onPressed: shouldDisable ? null : () => onAddPoints(3, isTeam1),
           child: const Text('+3 Points'),
         ),
       ],

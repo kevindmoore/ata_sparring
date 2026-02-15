@@ -53,6 +53,8 @@ dev_dependencies:
   # Code generation
   auto_route_generator: ^10.0.0
   build_runner: ^2.10.4
+  freezed: ^3.0.0
+  json_serializable: ^6.8.0
   flutter_launcher_icons: ^0.13.1
   flutter_native_splash: ^2.3.1
 
