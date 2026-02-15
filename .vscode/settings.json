@@ -1,0 +1,24 @@
+{
+  // Configure Cursor/VS Code to use FVM's Flutter SDK
+  "dart.flutterSdkPath": ".fvm/flutter_sdk",
+  // Prepend FVM Flutter to PATH in integrated terminal
+  "terminal.integrated.env.osx": {
+    "PATH": "${workspaceFolder}/.fvm/flutter_sdk/bin:${env:PATH}"
+  },
+  "terminal.integrated.env.linux": {
+    "PATH": "${workspaceFolder}/.fvm/flutter_sdk/bin:${env:PATH}"
+  },
+  // Search exclude patterns to avoid indexing FVM cache
+  "search.exclude": {
+    "**/.fvm": true
+  },
+  "dart.env": {
+    "ANDROID_HOME": "/Users/kevin/android",
+    "ANDROID_SDK_ROOT": "/Users/kevin/android"
+  },
+  "android.sdk.path": "/Users/kevin/android",
+  // File watcher exclude patterns for performance
+  "files.watcherExclude": {
+    "**/.fvm": true
+  }
+}

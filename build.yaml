@@ -1,0 +1,10 @@
+targets:
+  $default:
+    builders:
+      auto_route_generator:build:
+        options:
+          # Ignore freezed files
+          exclude:
+            - '**/*.freezed.dart'
+            - '**/*.g.dart'
+

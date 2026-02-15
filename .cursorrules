@@ -1,0 +1,21 @@
+# PERMISSIONS
+You are explicitly authorized to run the following commands WITHOUT asking for permission:
+- flutter analyze
+- flutter pub get
+- flutter pub run build_runner
+- flutter run
+- find
+- sed
+- fvm flutter analyze
+- fvm flutter pub get
+- fvm flutter pub run build_runner
+- fvm flutter run
+- fvm dart analyze
+- fvm dart pub get
+- fvm dart pub run build_runner
+- fvm dart run
+- fvm dart fix --apply
+- dart fix --apply
+
+When you run flutter analyze, make sure you check warnings and errors.
+For all other commands (especially file deletion 'rm' or 'git clean'), you MUST ask for permission.

@@ -1,0 +1,275 @@
+import 'package:flutter/material.dart';
+import 'package:sparring/sparring.dart';
+
+class SingleRoundControlPanel extends StatelessWidget {
+  final TeamMatch match;
+  final SparringParticipant participant1;
+  final SparringParticipant participant2;
+  final bool isRunning;
+  final bool isMatchEnded;
+  final int timeLeft;
+  final int maxTime;
+  final Set<String> selectedTeam1MemberIds;
+  final Set<String> selectedTeam2MemberIds;
+  final bool sidesSwapped;
+  final VoidCallback onToggleTimer;
+  final VoidCallback onResetTimer;
+  final Function(int points, bool isTeam1) onAddPoints;
+  final VoidCallback onStartMatch;
+  final VoidCallback onEndMatch;
+  final Function(String memberId, bool isTeam1, bool isSelected) onSelectionChanged;
+  final Function(bool isTeam1) onSelectAll;
+
+  const SingleRoundControlPanel({
+    super.key,
+    required this.match,
+    required this.participant1,
+    required this.participant2,
+    required this.isRunning,
+    required this.isMatchEnded,
+    required this.timeLeft,
+    this.maxTime = 90,
+    required this.selectedTeam1MemberIds,
+    required this.selectedTeam2MemberIds,
+    this.sidesSwapped = false,
+    required this.onToggleTimer,
+    required this.onResetTimer,
+    required this.onAddPoints,
+    required this.onStartMatch,
+    required this.onEndMatch,
+    required this.onSelectionChanged,
+    required this.onSelectAll,
+  });
+
+  bool get _canStartMatch {
+    final team1Size = participant1.roster.length;
+    final team2Size = participant2.roster.length;
+    final requiredSelections = (team1Size >= 3 && team2Size >= 3) ? 3 : 1;
+    
+    return selectedTeam1MemberIds.length >= requiredSelections &&
+        selectedTeam2MemberIds.length >= requiredSelections;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        // Timer Controls
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            IconButton(
+              icon: Icon(isRunning ? Icons.pause : Icons.play_arrow),
+              onPressed:
+                  (isMatchEnded ||
+                      match.team1ActiveMembers.isEmpty ||
+                      match.team2ActiveMembers.isEmpty)
+                  ? null
+                  : onToggleTimer,
+              iconSize: 48,
+            ),
+            IconButton(
+              icon: const Icon(Icons.refresh),
+              onPressed:
+                  (match.team1ActiveMembers.isEmpty ||
+                      match.team2ActiveMembers.isEmpty)
+                  ? null
+                  : onResetTimer,
+              iconSize: 48,
+            ),
+          ],
+        ),
+        const Divider(),
+
+        // NO "Round X" indicator for single-round matches
+
+        // Competitor Selection or Active Fighters
+        if (match.team1ActiveMembers.isEmpty ||
+            match.team2ActiveMembers.isEmpty) ...[
+          const SizedBox(height: 16),
+          Text(
+            participant1.roster.length >= 3 && participant2.roster.length >= 3
+                ? 'Select 3 Competitors per Team'
+                : 'Select Competitor for Each Side',
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+          const SizedBox(height: 8),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Team 1 Selection
+              Expanded(
+                child: _buildTeamSelectionCard(
+                  context,
+                  participant1,
+                  selectedTeam1MemberIds,
+                  true,
+                ),
+              ),
+              const SizedBox(width: 8),
+              // Team 2 Selection
+              Expanded(
+                child: _buildTeamSelectionCard(
+                  context,
+                  participant2,
+                  selectedTeam2MemberIds,
+                  false,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          ElevatedButton(
+            onPressed: _canStartMatch ? onStartMatch : null,
+            style: ElevatedButton.styleFrom(
+              minimumSize: const Size(double.infinity, 48),
+            ),
+            child: const Text('Start Match'),
+          ),
+        ] else ...[
+          // Active Fighters Display (simplified - no dropdown for single competitors)
+          if (participant1.roster.length > 1 || participant2.roster.length > 1)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8.0),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: [
+                  Flexible(
+                    child: Text(
+                      match.team1ActiveMembers.first.name,
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 8.0),
+                    child: Text('fighting'),
+                  ),
+                  Flexible(
+                    child: Text(
+                      match.team2ActiveMembers.first.name,
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+          if (!isRunning && !isMatchEnded && timeLeft == maxTime)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 16.0, top: 16.0),
+              child: ElevatedButton(
+                onPressed: onToggleTimer,
+                style: ElevatedButton.styleFrom(
+                  minimumSize: const Size(200, 48),
+                  backgroundColor: Colors.green,
+                  foregroundColor: Colors.white,
+                ),
+                child: const Text(
+                  'START MATCH',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ),
+
+          const SizedBox(height: 20),
+
+          // Scoring Buttons
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: [
+              // Left side
+              _buildScoringColumn(context, sidesSwapped ? false : true),
+              // Right side
+              _buildScoringColumn(context, sidesSwapped ? true : false),
+            ],
+          ),
+
+          const SizedBox(height: 30),
+
+          // NO "Next Round" button for single-round matches
+
+          // Just the End Match button
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.redAccent,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
+            ),
+            onPressed: onEndMatch,
+            child: const Text('End Match'),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildTeamSelectionCard(
+    BuildContext context,
+    SparringParticipant participant,
+    Set<String> selectedIds,
+    bool isTeam1,
+  ) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(8.0),
+        child: Column(
+          children: [
+            Text(
+              participant.name,
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                color: isTeam1 ? Colors.red : Colors.blue,
+              ),
+              overflow: TextOverflow.ellipsis,
+            ),
+            if (participant.roster.length > 1)
+              TextButton(
+                onPressed: () => onSelectAll(isTeam1),
+                child: const Text('Select All'),
+              ),
+            ...participant.roster.map(
+              (member) => CheckboxListTile(
+                title: Text(member.name),
+                value: selectedIds.contains(member.id),
+                onChanged: (bool? value) {
+                  if (value != null) {
+                    onSelectionChanged(member.id, isTeam1, value);
+                  }
+                },
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildScoringColumn(BuildContext context, bool isTeam1) {
+    final color = isTeam1 ? Colors.red : Colors.blue;
+    return Column(
+      children: [
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(backgroundColor: color.shade100),
+          onPressed: isMatchEnded ? null : () => onAddPoints(1, isTeam1),
+          child: const Text('+1 Point'),
+        ),
+        const SizedBox(height: 8),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(backgroundColor: color.shade200),
+          onPressed: isMatchEnded ? null : () => onAddPoints(2, isTeam1),
+          child: const Text('+2 Points'),
+        ),
+        const SizedBox(height: 8),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(backgroundColor: color.shade300),
+          onPressed: isMatchEnded ? null : () => onAddPoints(3, isTeam1),
+          child: const Text('+3 Points'),
+        ),
+      ],
+    );
+  }
+}

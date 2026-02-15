@@ -1,0 +1,17 @@
+# Flutter Generated files (The CPU Killers)
+**/*.g.dart
+**/*.freezed.dart
+**/*.config.dart
+**/generated_plugin_registrant.dart
+
+# Native Platforms (AI rarely needs to index these deeply)
+android/
+ios/
+macos/
+web/
+linux/
+windows/
+build/
+
+# Assets
+assets/

@@ -1,0 +1,37 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "fvm: flutter run",
+      "type": "shell",
+      "command": "fvm",
+      "args": ["flutter", "run"],
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "new"
+      }
+    },
+    {
+      "label": "fvm: flutter clean",
+      "type": "shell",
+      "command": "fvm",
+      "args": ["flutter", "clean"]
+    },
+    {
+      "label": "fvm: flutter pub get",
+      "type": "shell",
+      "command": "fvm",
+      "args": ["flutter", "pub", "get"]
+    },
+    {
+      "label": "fvm: flutter build runner",
+      "type": "shell",
+      "command": "fvm",
+      "args": ["flutter", "pub", "run", "build_runner", "build", "--delete-conflicting-outputs"]
+    }
+  ]
+}
