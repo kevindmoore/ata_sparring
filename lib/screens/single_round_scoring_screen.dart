@@ -26,7 +26,7 @@ class SingleRoundScoringScreen extends StatefulWidget {
   final VoidCallback? onStartSecondaryDisplay;
   final int? maxTime;
   final int? maxPoints;
-  
+
   const SingleRoundScoringScreen({
     super.key,
     @PathParam('matchId') required this.matchId,
@@ -52,8 +52,8 @@ class _SingleRoundScoringScreenState extends State<SingleRoundScoringScreen> {
   String _matchEndMessage = '';
   Function? _colorEffectDispose;
 
-  final Set<String> _selectedTeam1MemberIds = {};
-  final Set<String> _selectedTeam2MemberIds = {};
+  final Set<String> _selectedCompetitor1MemberIds = {};
+  final Set<String> _selectedCompetitor2MemberIds = {};
 
   List<String> _displays = [];
   bool _isProjecting = false;
@@ -65,10 +65,12 @@ class _SingleRoundScoringScreenState extends State<SingleRoundScoringScreen> {
   void initState() {
     super.initState();
     logMessage('========================================');
-    logMessage('SingleRoundScoringScreen initState: maxTime=${widget.maxTime}, maxPoints=${widget.maxPoints}');
+    logMessage(
+      'SingleRoundScoringScreen initState: maxTime=${widget.maxTime}, maxPoints=${widget.maxPoints}',
+    );
     logMessage('Match will end when either competitor reaches ${widget.maxPoints} points');
     logMessage('========================================');
-    
+
     _getDisplays();
     _externalDisplay.refreshStatusListening();
     _externalDisplay.addStatusListener(_onDisplayChange);
@@ -86,28 +88,24 @@ class _SingleRoundScoringScreenState extends State<SingleRoundScoringScreen> {
         useWhiteInsteadOfBlue: useWhite,
       );
     });
-    
+
     // Auto-select and start single matches (1v1)
     if (widget.participant1.roster.length == 1 && widget.participant2.roster.length == 1) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        
+
         setState(() {
-          _selectedTeam1MemberIds.add(widget.participant1.roster.first.id);
-          _selectedTeam2MemberIds.add(widget.participant2.roster.first.id);
+          _selectedCompetitor1MemberIds.add(widget.participant1.roster.first.id);
+          _selectedCompetitor2MemberIds.add(widget.participant2.roster.first.id);
         });
-        
+
         final matches = matchesSignal.peek();
         final match = matches.firstWhere(
-          (m) => m.id == widget.matchId, 
-          orElse: () => matches.first
+          (m) => m.id == widget.matchId,
+          orElse: () => matches.first,
         );
-        
-        updateMatchActiveMembers(
-          match.id, 
-          widget.participant1.roster,
-          widget.participant2.roster
-        );
+
+        updateMatchActiveMembers(match.id, widget.participant1.roster, widget.participant2.roster);
       });
     }
   }
@@ -170,10 +168,7 @@ class _SingleRoundScoringScreenState extends State<SingleRoundScoringScreen> {
       displayId = index;
     }
 
-    await _externalDisplay.connect(
-      routeName: '/presentation',
-      displayId: displayId,
-    );
+    await _externalDisplay.connect(routeName: '/presentation', displayId: displayId);
 
     if (mounted) {
       setState(() {
@@ -209,32 +204,36 @@ class _SingleRoundScoringScreenState extends State<SingleRoundScoringScreen> {
     if (match.id == 'not_found') return;
 
     // Calculate Superior Decision
-    var isTeam1Superior = false;
-    var isTeam2Superior = false;
+    var isC1Superior = false;
+    var isC2Superior = false;
 
-    final diff = (match.team1Score - match.team2Score).abs();
+    final scoreDiff = (match.team1Score - match.team2Score).abs();
     final threshold = match.type == MatchType.combatSparring ? 11 : 8;
     var showBanner = false;
 
     if (match.status == MatchStatus.completed) {
-      if (diff >= threshold + 1) {
+      if (scoreDiff >= threshold + 1) {
         showBanner = true;
       }
     } else if (_isMatchEnded) {
-      if (diff >= threshold) {
+      if (scoreDiff >= threshold) {
         showBanner = true;
       }
     }
 
     if (showBanner) {
       if (match.team1Score > match.team2Score) {
-        isTeam1Superior = true;
+        isC1Superior = true;
       } else {
-        isTeam2Superior = true;
+        isC2Superior = true;
       }
     }
 
-    final sidesSwapped = sidesSwappedSignal.value;
+    // The HDMI monitor faces the audience while the scorekeeper is on the
+    // opposite side of the ring — their left/right are physically mirrored.
+    // Invert sidesSwapped so the correct competitor appears on each side
+    // of the display as the audience sees it.
+    final sidesSwapped = !sidesSwappedSignal.value;
     final redRoundScore = sidesSwapped
         ? (match.team2RoundScores[match.currentRound] ?? 0)
         : (match.team1RoundScores[match.currentRound] ?? 0);
@@ -243,8 +242,8 @@ class _SingleRoundScoringScreenState extends State<SingleRoundScoringScreen> {
         ? (match.team1RoundScores[match.currentRound] ?? 0)
         : (match.team2RoundScores[match.currentRound] ?? 0);
     final blueTotalScore = sidesSwapped ? match.team1Score : match.team2Score;
-    final redSuperior = sidesSwapped ? isTeam2Superior : isTeam1Superior;
-    final blueSuperior = sidesSwapped ? isTeam1Superior : isTeam2Superior;
+    final redSuperior = sidesSwapped ? isC2Superior : isC1Superior;
+    final blueSuperior = sidesSwapped ? isC1Superior : isC2Superior;
 
     final redName = sidesSwapped ? widget.name2 : widget.name1;
     final blueName = sidesSwapped ? widget.name1 : widget.name2;
@@ -315,45 +314,36 @@ class _SingleRoundScoringScreenState extends State<SingleRoundScoringScreen> {
           _isRunning.value = false;
           if (mounted) {
             final match = matchesSignal.value.firstWhere((m) => m.id == widget.matchId);
-            
-            // If scores are different, automatically complete the match
-            if (match.team1Score != match.team2Score) {
-              logMessage('SingleRoundScoringScreen: Time expired with different scores, auto-completing match');
-              
-              final winnerId = match.team1Score > match.team2Score
-                  ? match.team1Id
-                  : match.team2Id;
-              completeTournamentMatch(match.id, winnerId!);
-              
-              _syncToPresentation();
-              syncStateToRemote(
-                timeLeft: _timeLeft.value,
-                isMatchEnded: true,
-                matchEndMessage: 'MATCH COMPLETE',
-                useWhiteInsteadOfBlue: useWhiteInsteadOfBlueSignal.peek(),
-              );
-              
-              _sendTournamentResultsIfComplete();
-              
-              TournamentForegroundService.stopService();
-              context.router.pop();
-            } else {
-              // Scores are tied - wait for user to break the tie
-              logMessage('SingleRoundScoringScreen: Time expired with TIED scores, waiting for tie break');
-              setState(() {
-                _isMatchEnded = false; // Keep match open for tie breaking
-                _matchEndMessage = 'TIME ENDED - TIE';
-              });
 
-              TournamentForegroundService.stopService();
-              _syncToPresentation();
-              syncStateToRemote(
-                timeLeft: _timeLeft.value,
-                isMatchEnded: false,
-                matchEndMessage: _matchEndMessage,
-                useWhiteInsteadOfBlue: useWhiteInsteadOfBlueSignal.peek(),
+            final c1RoundScore = match.team1RoundScores[match.currentRound] ?? 0;
+            final c2RoundScore = match.team2RoundScores[match.currentRound] ?? 0;
+
+            if (c1RoundScore == c2RoundScore) {
+              logMessage(
+                'SingleRoundScoringScreen: Time expired with TIED round scores ($c1RoundScore-$c2RoundScore), waiting for tie break',
               );
+              setState(() {
+                _matchEndMessage = 'SCORES TIED - Score to break the tie!';
+              });
+            } else {
+              logMessage(
+                'SingleRoundScoringScreen: Time expired with round scores $c1RoundScore-$c2RoundScore',
+              );
+              setState(() {
+                _isMatchEnded = true;
+                _matchEndMessage = 'TIME UP';
+              });
             }
+
+            _syncToPresentation();
+            syncStateToRemote(
+              timeLeft: _timeLeft.value,
+              isMatchEnded: _isMatchEnded,
+              matchEndMessage: _matchEndMessage,
+              useWhiteInsteadOfBlue: useWhiteInsteadOfBlueSignal.peek(),
+            );
+
+            TournamentForegroundService.stopService();
           }
         }
       });
@@ -382,7 +372,7 @@ class _SingleRoundScoringScreenState extends State<SingleRoundScoringScreen> {
   @override
   Widget build(BuildContext context) {
     final matches = matchesSignal.watch(context);
-    
+
     final match = matches.firstWhere(
       (m) => m.id == widget.matchId,
       orElse: () => const TeamMatch(id: 'not_found', type: MatchType.sparring),
@@ -411,10 +401,7 @@ class _SingleRoundScoringScreenState extends State<SingleRoundScoringScreen> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text(
-                '${widget.name1} has a BYE',
-                style: Theme.of(context).textTheme.headlineMedium,
-              ),
+              Text('${widget.name1} has a BYE', style: Theme.of(context).textTheme.headlineMedium),
               const SizedBox(height: 20),
               const Text('Winner: Automatically Advanced'),
             ],
@@ -423,41 +410,34 @@ class _SingleRoundScoringScreenState extends State<SingleRoundScoringScreen> {
       );
     }
 
-    void addPoints(int points, bool isTeam1) {
+    void addPoints(int points, bool isCompetitor1) {
       if (_isMatchEnded) {
         logMessage('SingleRoundScoringScreen: Ignoring score - match has ended');
         return;
       }
 
       final currentRound = match.currentRound;
-      final newT1Total = isTeam1 ? match.team1Score + points : match.team1Score;
-      final newT2Total = !isTeam1 ? match.team2Score + points : match.team2Score;
+      final newC1Total = isCompetitor1 ? match.team1Score + points : match.team1Score;
+      final newC2Total = !isCompetitor1 ? match.team2Score + points : match.team2Score;
 
-      final t1RoundScore =
-          (match.team1RoundScores[currentRound] ?? 0) + (isTeam1 ? points : 0);
-      final t2RoundScore =
-          (match.team2RoundScores[currentRound] ?? 0) + (!isTeam1 ? points : 0);
+      final c1RoundScore =
+          (match.team1RoundScores[currentRound] ?? 0) + (isCompetitor1 ? points : 0);
+      final c2RoundScore =
+          (match.team2RoundScores[currentRound] ?? 0) + (!isCompetitor1 ? points : 0);
 
-      updateMatchScore(
-        match.id,
-        newT1Total,
-        newT2Total,
-        currentRound,
-        t1RoundScore,
-        t2RoundScore,
-      );
+      updateMatchScore(match.id, newC1Total, newC2Total, currentRound, c1RoundScore, c2RoundScore);
 
       // Check if point limit reached
       logMessage('========================================');
       logMessage('SingleRoundScoringScreen: Point limit check:');
       logMessage('  maxPoints=${widget.maxPoints}');
-      logMessage('  newT1Total=$newT1Total');
-      logMessage('  newT2Total=$newT2Total');
-      
+      logMessage('  newC1Total=$newC1Total');
+      logMessage('  newC2Total=$newC2Total');
+
       if (widget.maxPoints != null) {
-        final limitReached = newT1Total >= widget.maxPoints! || newT2Total >= widget.maxPoints!;
+        final limitReached = newC1Total >= widget.maxPoints! || newC2Total >= widget.maxPoints!;
         logMessage('  Limit reached? $limitReached');
-        
+
         if (limitReached) {
           logMessage('SingleRoundScoringScreen: POINT LIMIT REACHED! Ending match.');
           logMessage('========================================');
@@ -488,38 +468,38 @@ class _SingleRoundScoringScreenState extends State<SingleRoundScoringScreen> {
     }
 
     bool canStartMatch() {
-      final team1Size = widget.participant1.roster.length;
-      final team2Size = widget.participant2.roster.length;
-      final requiredSelections = (team1Size >= 3 && team2Size >= 3) ? 3 : 1;
-      
-      return _selectedTeam1MemberIds.length >= requiredSelections &&
-          _selectedTeam2MemberIds.length >= requiredSelections;
+      final roster1Size = widget.participant1.roster.length;
+      final roster2Size = widget.participant2.roster.length;
+      final requiredSelections = (roster1Size >= 3 && roster2Size >= 3) ? 3 : 1;
+
+      return _selectedCompetitor1MemberIds.length >= requiredSelections &&
+          _selectedCompetitor2MemberIds.length >= requiredSelections;
     }
 
     void startMatch() {
       if (!canStartMatch()) return;
 
-      final t1Members = widget.participant1.roster
-          .where((m) => _selectedTeam1MemberIds.contains(m.id))
+      final c1Members = widget.participant1.roster
+          .where((m) => _selectedCompetitor1MemberIds.contains(m.id))
           .toList();
-      final t2Members = widget.participant2.roster
-          .where((m) => _selectedTeam2MemberIds.contains(m.id))
+      final c2Members = widget.participant2.roster
+          .where((m) => _selectedCompetitor2MemberIds.contains(m.id))
           .toList();
 
-      updateMatchActiveMembers(match.id, t1Members, t2Members);
+      updateMatchActiveMembers(match.id, c1Members, c2Members);
     }
 
     void showScoreCorrectionDialog(
       BuildContext context,
       TeamMatch match,
-      bool isTeam1,
+      bool isCompetitor1,
       int currentScore,
     ) {
       final controller = TextEditingController(text: currentScore.toString());
       showDialog(
         context: context,
         builder: (context) => AlertDialog(
-          title: Text('Correct Score for ${isTeam1 ? widget.name1 : widget.name2}'),
+          title: Text('Correct Score for ${isCompetitor1 ? widget.name1 : widget.name2}'),
           content: TextField(
             controller: controller,
             keyboardType: TextInputType.number,
@@ -530,26 +510,23 @@ class _SingleRoundScoringScreenState extends State<SingleRoundScoringScreen> {
             ),
           ),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
-            ),
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
             TextButton(
               onPressed: () {
                 final newScore = int.tryParse(controller.text);
                 if (newScore != null && newScore >= 0) {
                   final diff = newScore - currentScore;
-                  final newTotal = isTeam1
+                  final newTotal = isCompetitor1
                       ? match.team1Score + diff
                       : match.team2Score + diff;
 
                   updateMatchScore(
                     match.id,
-                    isTeam1 ? newTotal : match.team1Score,
-                    !isTeam1 ? newTotal : match.team2Score,
+                    isCompetitor1 ? newTotal : match.team1Score,
+                    !isCompetitor1 ? newTotal : match.team2Score,
                     match.currentRound,
-                    isTeam1 ? newScore : (match.team1RoundScores[match.currentRound] ?? 0),
-                    !isTeam1 ? newScore : (match.team2RoundScores[match.currentRound] ?? 0),
+                    isCompetitor1 ? newScore : (match.team1RoundScores[match.currentRound] ?? 0),
+                    !isCompetitor1 ? newScore : (match.team2RoundScores[match.currentRound] ?? 0),
                   );
                   Future.delayed(Duration.zero, () {
                     _syncToPresentation();
@@ -570,200 +547,266 @@ class _SingleRoundScoringScreenState extends State<SingleRoundScoringScreen> {
       );
     }
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text('${widget.name1} vs ${widget.name2}'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.cast),
-            tooltip: 'Project to Screen',
-            onPressed: _showDisplaySelectionDialog,
-          ),
-          IconButton(
-            icon: const Icon(Icons.wifi_tethering),
-            tooltip: 'Remote Control',
-            onPressed: () async {
-              final router = context.router;
-              final result = await showDialog(
-                context: context,
-                builder: (context) => const RemoteModeSelector(),
-              );
+    final hasUnscoredChanges =
+        !_isMatchEnded &&
+        match.status != MatchStatus.completed &&
+        (match.team1Score > 0 || match.team2Score > 0);
 
-              if (result == RemoteModeSelectorResult.navigateToDisplay) {
-                if (mounted) {
-                  router.push(const RemoteDisplayRoute());
+    return PopScope(
+      canPop: !hasUnscoredChanges,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+
+        final shouldLeave = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Leave Match?'),
+            content: const Text(
+              'This match has scores but hasn\'t been completed. '
+              'Leaving will reset the scores.',
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Stay')),
+              TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Leave')),
+            ],
+          ),
+        );
+
+        if (shouldLeave == true && context.mounted) {
+          // Reset scores since the match wasn't completed
+          updateMatchScore(match.id, 0, 0, match.currentRound, 0, 0);
+          context.router.pop();
+        }
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text('${widget.name1} vs ${widget.name2}'),
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.cast),
+              tooltip: 'Project to Screen',
+              onPressed: _showDisplaySelectionDialog,
+            ),
+            IconButton(
+              icon: const Icon(Icons.wifi_tethering),
+              tooltip: 'Remote Control',
+              onPressed: () async {
+                final router = context.router;
+                final result = await showDialog(
+                  context: context,
+                  builder: (context) => const RemoteModeSelector(),
+                );
+
+                if (result == RemoteModeSelectorResult.navigateToDisplay) {
+                  if (mounted) {
+                    router.push(const RemoteDisplayRoute());
+                  }
                 }
-              }
-            },
-          ),
-          ColorToggleButton(
-            useWhiteInsteadOfBlue: useWhiteInsteadOfBlueSignal,
-            showLabel: false,
-            iconSize: 24,
-            padding: const EdgeInsets.all(8),
-          ),
-          IconButton(
-            icon: const Icon(Icons.help_outline),
-            onPressed: () {
-              showDialog(
-                context: context,
-                builder: (context) => AlertDialog(
-                  title: const Text('Scoring Help'),
-                  content: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('• Tap "Start Match" to begin.'),
-                      const SizedBox(height: 8),
-                      const Text('• Use +1, +2, +3 buttons to score.'),
-                      const SizedBox(height: 8),
-                      const Text('• Tap the score number to manually edit it.'),
-                      const SizedBox(height: 8),
-                      const Text(
-                        '• Superior Decision: +1 Total Point if diff ≥ 8 (Sparring) / 11 (Combat).',
-                      ),
-                      if (widget.maxPoints != null || widget.maxTime != null) ...[
-                        const SizedBox(height: 16),
+              },
+            ),
+            ColorToggleButton(
+              useWhiteInsteadOfBlue: useWhiteInsteadOfBlueSignal,
+              showLabel: false,
+              iconSize: 24,
+              padding: const EdgeInsets.all(8),
+            ),
+            IconButton(
+              icon: const Icon(Icons.help_outline),
+              onPressed: () {
+                showDialog(
+                  context: context,
+                  builder: (context) => AlertDialog(
+                    title: const Text('Scoring Help'),
+                    content: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('• Tap "Start Match" to begin.'),
+                        const SizedBox(height: 8),
+                        const Text('• Use +1, +2, +3 buttons to score.'),
+                        const SizedBox(height: 8),
+                        const Text('• Tap the score number to manually edit it.'),
+                        const SizedBox(height: 8),
                         const Text(
-                          'Match Limits:',
-                          style: TextStyle(fontWeight: FontWeight.bold),
+                          '• Superior Decision: +1 Total Point if diff ≥ 8 (Sparring) / 11 (Combat).',
                         ),
-                        if (widget.maxTime != null)
-                          Text('• Time: ${widget.maxTime! ~/ 60} minute(s)'),
-                        if (widget.maxPoints != null)
-                          Text('• Points: ${widget.maxPoints} points'),
+                        if (widget.maxPoints != null || widget.maxTime != null) ...[
+                          const SizedBox(height: 16),
+                          const Text(
+                            'Match Limits:',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          if (widget.maxTime != null)
+                            Text('• Time: ${widget.maxTime! ~/ 60} minute(s)'),
+                          if (widget.maxPoints != null)
+                            Text('• Points: ${widget.maxPoints} points'),
+                        ],
                       ],
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(context),
+                        child: const Text('Got it'),
+                      ),
                     ],
                   ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: const Text('Got it'),
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-        ],
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.only(
-          left: 16,
-          right: 16,
-          top: 16,
-          bottom: 100,
-        ),
-        child: Column(
-          children: [
-            ScoreboardWidget(
-              match: match,
-              name1: widget.name1,
-              name2: widget.name2,
-              timeLeft: _timeLeft.watch(context),
-              isMatchEnded: _isMatchEnded,
-              matchEndMessage: _matchEndMessage,
-              sidesSwapped: sidesSwappedSignal.watch(context),
-              useWhiteInsteadOfBlue: useWhiteInsteadOfBlueSignal.watch(context),
-              onSidesSwap: () {
-                sidesSwappedSignal.value = !sidesSwappedSignal.value;
-                syncStateToRemote(
-                  timeLeft: _timeLeft.value,
-                  isMatchEnded: _isMatchEnded,
-                  matchEndMessage: _matchEndMessage,
-                  sidesSwapped: sidesSwappedSignal.value,
-                  useWhiteInsteadOfBlue: useWhiteInsteadOfBlueSignal.peek(),
                 );
-              },
-              onScoreCorrection: (isTeam1, currentScore) =>
-                  showScoreCorrectionDialog(context, match, isTeam1, currentScore),
-            ),
-            SingleRoundControlPanel(
-              match: match,
-              participant1: widget.participant1,
-              participant2: widget.participant2,
-              isRunning: _isRunning.watch(context),
-              isMatchEnded: _isMatchEnded,
-              timeLeft: _timeLeft.watch(context),
-              maxTime: widget.maxTime ?? 90,
-              selectedTeam1MemberIds: _selectedTeam1MemberIds,
-              selectedTeam2MemberIds: _selectedTeam2MemberIds,
-              sidesSwapped: sidesSwappedSignal.watch(context),
-              onToggleTimer: _toggleTimer,
-              onResetTimer: _resetTimer,
-              onAddPoints: addPoints,
-              onStartMatch: startMatch,
-              onEndMatch: () async {
-                logMessage('SingleRoundScoringScreen.onEndMatch: team1Score=${match.team1Score}, team2Score=${match.team2Score}');
-                
-                // Prevent ending match if scores are tied
-                if (match.team1Score == match.team2Score) {
-                  logMessage('SingleRoundScoringScreen.onEndMatch: SCORES ARE TIED - blocking');
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Cannot end match with a tie. Continue playing to determine a winner.'),
-                        duration: Duration(seconds: 3),
-                        backgroundColor: Colors.orange,
-                      ),
-                    );
-                  }
-                  return;
-                }
-
-                final winnerId = match.team1Score > match.team2Score
-                    ? match.team1Id
-                    : match.team2Id;
-                completeTournamentMatch(match.id, winnerId!);
-                _syncToPresentation();
-                syncStateToRemote(
-                  timeLeft: _timeLeft.value,
-                  isMatchEnded: _isMatchEnded,
-                  matchEndMessage: _matchEndMessage,
-                  useWhiteInsteadOfBlue: useWhiteInsteadOfBlueSignal.peek(),
-                );
-
-                // Check if tournament is now complete and send results to displays
-                _sendTournamentResultsIfComplete();
-
-                if (context.mounted) {
-                  context.router.pop();
-                }
-              },
-              onSelectionChanged: (memberId, isTeam1, isSelected) {
-                setState(() {
-                  if (isTeam1) {
-                    if (isSelected) {
-                      _selectedTeam1MemberIds.add(memberId);
-                    } else {
-                      _selectedTeam1MemberIds.remove(memberId);
-                    }
-                  } else {
-                    if (isSelected) {
-                      _selectedTeam2MemberIds.add(memberId);
-                    } else {
-                      _selectedTeam2MemberIds.remove(memberId);
-                    }
-                  }
-                });
-              },
-              onSelectAll: (isTeam1) {
-                setState(() {
-                  if (isTeam1) {
-                    _selectedTeam1MemberIds.clear();
-                    _selectedTeam1MemberIds.addAll(
-                      widget.participant1.roster.map((m) => m.id),
-                    );
-                  } else {
-                    _selectedTeam2MemberIds.clear();
-                    _selectedTeam2MemberIds.addAll(
-                      widget.participant2.roster.map((m) => m.id),
-                    );
-                  }
-                });
               },
             ),
           ],
+        ),
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.only(left: 16, right: 16, top: 16, bottom: 100),
+          child: Column(
+            children: [
+              ScoreboardWidget(
+                match: match,
+                name1: widget.name1,
+                name2: widget.name2,
+                timeLeft: _timeLeft.watch(context),
+                isMatchEnded: _isMatchEnded,
+                matchEndMessage: _matchEndMessage,
+                sidesSwapped: sidesSwappedSignal.watch(context),
+                useWhiteInsteadOfBlue: useWhiteInsteadOfBlueSignal.watch(context),
+                onSidesSwap: () {
+                  sidesSwappedSignal.value = !sidesSwappedSignal.value;
+                  syncStateToRemote(
+                    timeLeft: _timeLeft.value,
+                    isMatchEnded: _isMatchEnded,
+                    matchEndMessage: _matchEndMessage,
+                    sidesSwapped: sidesSwappedSignal.value,
+                    useWhiteInsteadOfBlue: useWhiteInsteadOfBlueSignal.peek(),
+                  );
+                },
+                onScoreCorrection: (isCompetitor1, currentScore) =>
+                    showScoreCorrectionDialog(context, match, isCompetitor1, currentScore),
+              ),
+              SingleRoundControlPanel(
+                match: match,
+                participant1: widget.participant1,
+                participant2: widget.participant2,
+                isRunning: _isRunning.watch(context),
+                isMatchEnded: _isMatchEnded,
+                timeLeft: _timeLeft.watch(context),
+                maxTime: widget.maxTime ?? 90,
+                selectedCompetitor1MemberIds: _selectedCompetitor1MemberIds,
+                selectedCompetitor2MemberIds: _selectedCompetitor2MemberIds,
+                sidesSwapped: sidesSwappedSignal.watch(context),
+                onToggleTimer: _toggleTimer,
+                onResetTimer: _resetTimer,
+                onAddPoints: addPoints,
+                onStartMatch: startMatch,
+                onEndMatch: () async {
+                  final c1RoundScore = match.team1RoundScores[match.currentRound] ?? 0;
+                  final c2RoundScore = match.team2RoundScores[match.currentRound] ?? 0;
+                  logMessage(
+                    'SingleRoundScoringScreen.onEndMatch: round ${match.currentRound} scores: $c1RoundScore-$c2RoundScore, total: ${match.team1Score}-${match.team2Score}',
+                  );
+
+                  // Prevent ending match if current round scores are tied
+                  if (c1RoundScore == c2RoundScore) {
+                    logMessage(
+                      'SingleRoundScoringScreen.onEndMatch: ROUND SCORES ARE TIED - blocking',
+                    );
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Cannot end match with a tie. Continue playing to determine a winner.',
+                          ),
+                          duration: Duration(seconds: 3),
+                          backgroundColor: Colors.orange,
+                        ),
+                      );
+                    }
+                    return;
+                  }
+
+                  final winnerId = match.team1Score > match.team2Score
+                      ? match.team1Id
+                      : match.team2Id;
+                  completeTournamentMatch(match.id, winnerId!);
+                  _syncToPresentation();
+                  syncStateToRemote(
+                    timeLeft: _timeLeft.value,
+                    isMatchEnded: _isMatchEnded,
+                    matchEndMessage: _matchEndMessage,
+                    useWhiteInsteadOfBlue: useWhiteInsteadOfBlueSignal.peek(),
+                  );
+
+                  // Check if tournament is now complete and send results to displays
+                  _sendTournamentResultsIfComplete();
+
+                  if (context.mounted) {
+                    context.router.pop();
+                  }
+                },
+                onResetMatch: () async {
+                  final shouldReset = await showDialog<bool>(
+                    context: context,
+                    builder: (ctx) => AlertDialog(
+                      title: const Text('Reset Match?'),
+                      content: const Text(
+                        'This will undo the result, zero the scores, and remove '
+                        'the winner from any later rounds. The match can then be replayed.',
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(ctx, false),
+                          child: const Text('Cancel'),
+                        ),
+                        TextButton(
+                          style: TextButton.styleFrom(foregroundColor: Colors.orange),
+                          onPressed: () => Navigator.pop(ctx, true),
+                          child: const Text('Reset'),
+                        ),
+                      ],
+                    ),
+                  );
+                  if (shouldReset == true && context.mounted) {
+                    resetTournamentMatch(match.id);
+                    _resetTimer(false); // reset local timer without syncing
+                    setState(() {
+                      _isMatchEnded = false;
+                      _matchEndMessage = '';
+                    });
+                  }
+                },
+                onSelectionChanged: (memberId, isCompetitor1, isSelected) {
+                  setState(() {
+                    if (isCompetitor1) {
+                      if (isSelected) {
+                        _selectedCompetitor1MemberIds.add(memberId);
+                      } else {
+                        _selectedCompetitor1MemberIds.remove(memberId);
+                      }
+                    } else {
+                      if (isSelected) {
+                        _selectedCompetitor2MemberIds.add(memberId);
+                      } else {
+                        _selectedCompetitor2MemberIds.remove(memberId);
+                      }
+                    }
+                  });
+                },
+                onSelectAll: (isCompetitor1) {
+                  setState(() {
+                    if (isCompetitor1) {
+                      _selectedCompetitor1MemberIds.clear();
+                      _selectedCompetitor1MemberIds.addAll(
+                        widget.participant1.roster.map((m) => m.id),
+                      );
+                    } else {
+                      _selectedCompetitor2MemberIds.clear();
+                      _selectedCompetitor2MemberIds.addAll(
+                        widget.participant2.roster.map((m) => m.id),
+                      );
+                    }
+                  });
+                },
+              ),
+            ],
+          ),
         ),
       ),
     );

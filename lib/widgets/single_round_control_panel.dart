@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:lumberdash/lumberdash.dart';
 import 'package:sparring/sparring.dart';
 
 class SingleRoundControlPanel extends StatelessWidget {
@@ -10,16 +9,17 @@ class SingleRoundControlPanel extends StatelessWidget {
   final bool isMatchEnded;
   final int timeLeft;
   final int maxTime;
-  final Set<String> selectedTeam1MemberIds;
-  final Set<String> selectedTeam2MemberIds;
+  final Set<String> selectedCompetitor1MemberIds;
+  final Set<String> selectedCompetitor2MemberIds;
   final bool sidesSwapped;
   final VoidCallback onToggleTimer;
   final VoidCallback onResetTimer;
-  final Function(int points, bool isTeam1) onAddPoints;
+  final Function(int points, bool isCompetitor1) onAddPoints;
   final VoidCallback onStartMatch;
   final VoidCallback onEndMatch;
-  final Function(String memberId, bool isTeam1, bool isSelected) onSelectionChanged;
-  final Function(bool isTeam1) onSelectAll;
+  final VoidCallback? onResetMatch;
+  final Function(String memberId, bool isCompetitor1, bool isSelected) onSelectionChanged;
+  final Function(bool isCompetitor1) onSelectAll;
 
   const SingleRoundControlPanel({
     super.key,
@@ -30,25 +30,26 @@ class SingleRoundControlPanel extends StatelessWidget {
     required this.isMatchEnded,
     required this.timeLeft,
     this.maxTime = 90,
-    required this.selectedTeam1MemberIds,
-    required this.selectedTeam2MemberIds,
+    required this.selectedCompetitor1MemberIds,
+    required this.selectedCompetitor2MemberIds,
     this.sidesSwapped = false,
     required this.onToggleTimer,
     required this.onResetTimer,
     required this.onAddPoints,
     required this.onStartMatch,
     required this.onEndMatch,
+    this.onResetMatch,
     required this.onSelectionChanged,
     required this.onSelectAll,
   });
 
   bool get _canStartMatch {
-    final team1Size = participant1.roster.length;
-    final team2Size = participant2.roster.length;
-    final requiredSelections = (team1Size >= 3 && team2Size >= 3) ? 3 : 1;
-    
-    return selectedTeam1MemberIds.length >= requiredSelections &&
-        selectedTeam2MemberIds.length >= requiredSelections;
+    final roster1Size = participant1.roster.length;
+    final roster2Size = participant2.roster.length;
+    final requiredSelections = (roster1Size >= 3 && roster2Size >= 3) ? 3 : 1;
+
+    return selectedCompetitor1MemberIds.length >= requiredSelections &&
+        selectedCompetitor2MemberIds.length >= requiredSelections;
   }
 
   @override
@@ -71,9 +72,7 @@ class SingleRoundControlPanel extends StatelessWidget {
             ),
             IconButton(
               icon: const Icon(Icons.refresh),
-              onPressed:
-                  (match.team1ActiveMembers.isEmpty ||
-                      match.team2ActiveMembers.isEmpty)
+              onPressed: (match.team1ActiveMembers.isEmpty || match.team2ActiveMembers.isEmpty)
                   ? null
                   : onResetTimer,
               iconSize: 48,
@@ -85,12 +84,11 @@ class SingleRoundControlPanel extends StatelessWidget {
         // NO "Round X" indicator for single-round matches
 
         // Competitor Selection or Active Fighters
-        if (match.team1ActiveMembers.isEmpty ||
-            match.team2ActiveMembers.isEmpty) ...[
+        if (match.team1ActiveMembers.isEmpty || match.team2ActiveMembers.isEmpty) ...[
           const SizedBox(height: 16),
           Text(
             participant1.roster.length >= 3 && participant2.roster.length >= 3
-                ? 'Select 3 Competitors per Team'
+                ? 'Select 3 Competitors per Side'
                 : 'Select Competitor for Each Side',
             style: Theme.of(context).textTheme.titleSmall,
           ),
@@ -98,22 +96,22 @@ class SingleRoundControlPanel extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Team 1 Selection
+              // Competitor 1 Selection
               Expanded(
-                child: _buildTeamSelectionCard(
+                child: _buildCompetitorSelectionCard(
                   context,
                   participant1,
-                  selectedTeam1MemberIds,
+                  selectedCompetitor1MemberIds,
                   true,
                 ),
               ),
               const SizedBox(width: 8),
-              // Team 2 Selection
+              // Competitor 2 Selection
               Expanded(
-                child: _buildTeamSelectionCard(
+                child: _buildCompetitorSelectionCard(
                   context,
                   participant2,
-                  selectedTeam2MemberIds,
+                  selectedCompetitor2MemberIds,
                   false,
                 ),
               ),
@@ -122,9 +120,7 @@ class SingleRoundControlPanel extends StatelessWidget {
           const SizedBox(height: 16),
           ElevatedButton(
             onPressed: _canStartMatch ? onStartMatch : null,
-            style: ElevatedButton.styleFrom(
-              minimumSize: const Size(double.infinity, 48),
-            ),
+            style: ElevatedButton.styleFrom(minimumSize: const Size(double.infinity, 48)),
             child: const Text('Start Match'),
           ),
         ] else ...[
@@ -213,7 +209,7 @@ class SingleRoundControlPanel extends StatelessWidget {
               ),
             ),
           ] else ...[
-            // Just the End Match button
+            // End Match button
             ElevatedButton(
               style: ElevatedButton.styleFrom(
                 backgroundColor: Colors.redAccent,
@@ -223,17 +219,30 @@ class SingleRoundControlPanel extends StatelessWidget {
               onPressed: onEndMatch,
               child: const Text('End Match'),
             ),
+            if (onResetMatch != null && match.status == MatchStatus.completed) ...[
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.orange,
+                  side: const BorderSide(color: Colors.orange),
+                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                ),
+                onPressed: onResetMatch,
+                icon: const Icon(Icons.restart_alt),
+                label: const Text('Reset Match'),
+              ),
+            ],
           ],
         ],
       ],
     );
   }
 
-  Widget _buildTeamSelectionCard(
+  Widget _buildCompetitorSelectionCard(
     BuildContext context,
     SparringParticipant participant,
     Set<String> selectedIds,
-    bool isTeam1,
+    bool isCompetitor1,
   ) {
     return Card(
       child: Padding(
@@ -244,13 +253,13 @@ class SingleRoundControlPanel extends StatelessWidget {
               participant.name,
               style: TextStyle(
                 fontWeight: FontWeight.bold,
-                color: isTeam1 ? Colors.red : Colors.blue,
+                color: isCompetitor1 ? Colors.red : Colors.blue,
               ),
               overflow: TextOverflow.ellipsis,
             ),
             if (participant.roster.length > 1)
               TextButton(
-                onPressed: () => onSelectAll(isTeam1),
+                onPressed: () => onSelectAll(isCompetitor1),
                 child: const Text('Select All'),
               ),
             ...participant.roster.map(
@@ -259,7 +268,7 @@ class SingleRoundControlPanel extends StatelessWidget {
                 value: selectedIds.contains(member.id),
                 onChanged: (bool? value) {
                   if (value != null) {
-                    onSelectionChanged(member.id, isTeam1, value);
+                    onSelectionChanged(member.id, isCompetitor1, value);
                   }
                 },
                 dense: true,
@@ -272,32 +281,28 @@ class SingleRoundControlPanel extends StatelessWidget {
     );
   }
 
-  Widget _buildScoringColumn(BuildContext context, bool isTeam1) {
-    final color = isTeam1 ? Colors.red : Colors.blue;
-    // Buttons should be disabled until START ROUND is pressed (timer has started at least once)
-    // BUT keep them enabled if time is up and scores are tied (so they can break the tie)
-    final roundNotStarted = timeLeft == maxTime && !isRunning;
-    final shouldDisable = isMatchEnded || (roundNotStarted && !(timeLeft == 0 && match.team1Score == match.team2Score));
-    
-    logMessage('SingleRoundControlPanel._buildScoringColumn: timeLeft=$timeLeft, maxTime=$maxTime, isRunning=$isRunning, roundNotStarted=$roundNotStarted, isMatchEnded=$isMatchEnded, shouldDisable=$shouldDisable');
-    
+  Widget _buildScoringColumn(BuildContext context, bool isCompetitor1) {
+    final color = isCompetitor1 ? Colors.red : Colors.blue;
+    final roundNeverStarted = timeLeft == maxTime && !isRunning;
+    final shouldDisable = isMatchEnded || roundNeverStarted;
+
     return Column(
       children: [
         ElevatedButton(
           style: ElevatedButton.styleFrom(backgroundColor: color.shade100),
-          onPressed: shouldDisable ? null : () => onAddPoints(1, isTeam1),
+          onPressed: shouldDisable ? null : () => onAddPoints(1, isCompetitor1),
           child: const Text('+1 Point'),
         ),
         const SizedBox(height: 8),
         ElevatedButton(
           style: ElevatedButton.styleFrom(backgroundColor: color.shade200),
-          onPressed: shouldDisable ? null : () => onAddPoints(2, isTeam1),
+          onPressed: shouldDisable ? null : () => onAddPoints(2, isCompetitor1),
           child: const Text('+2 Points'),
         ),
         const SizedBox(height: 8),
         ElevatedButton(
           style: ElevatedButton.styleFrom(backgroundColor: color.shade300),
-          onPressed: shouldDisable ? null : () => onAddPoints(3, isTeam1),
+          onPressed: shouldDisable ? null : () => onAddPoints(3, isCompetitor1),
           child: const Text('+3 Points'),
         ),
       ],

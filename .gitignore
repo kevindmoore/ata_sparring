@@ -47,5 +47,6 @@ app.*.map.json
 /android/release.keystore
 
 # FVM Version Cache (but keep fvm_config.json)
-.fvm/flutter_sdk
-.fvm/versions
+
+# FVM Version Cache
+.fvm/
