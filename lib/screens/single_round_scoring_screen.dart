@@ -10,6 +10,7 @@ import 'package:sparring/router/sparring_router.dart';
 import 'package:sparring/services/external_display_helper.dart';
 import 'package:sparring/signals/match_signal.dart';
 import 'package:sparring/widgets/remote_mode_selector.dart';
+import 'package:sparring/widgets/display_selection_dialog.dart';
 import 'package:sparring/widgets/color_toggle_button.dart';
 import 'package:sparring/services/tournament_foreground_service.dart';
 import 'package:sparring/screens/scoring_widgets/scoreboard_widget.dart';
@@ -155,8 +156,19 @@ class _SingleRoundScoringScreenState extends State<SingleRoundScoringScreen> {
   }
 
   void _showDisplaySelectionDialog() {
-    // Implementation similar to scoring_screen.dart
-    // Omitted for brevity
+    _getDisplays();
+    showDialog(
+      context: context,
+      builder: (context) {
+        return DisplaySelectionDialog(
+          displays: _displays,
+          isProjecting: _isProjecting,
+          currentDisplayIndex: _currentDisplayIndex,
+          onStopProjecting: _stopProjecting,
+          onProjectToDisplay: _projectToDisplay,
+        );
+      },
+    );
   }
 
   void _projectToDisplay(int index) async {
@@ -181,16 +193,15 @@ class _SingleRoundScoringScreenState extends State<SingleRoundScoringScreen> {
     }
   }
 
-  // Unused method kept for future use
-  // void _stopProjecting() async {
-  //   await _externalDisplay.disconnect();
-  //   if (mounted) {
-  //     setState(() {
-  //       _isProjecting = false;
-  //       _currentDisplayIndex = -1;
-  //     });
-  //   }
-  // }
+  void _stopProjecting() async {
+    await _externalDisplay.disconnect();
+    if (mounted) {
+      setState(() {
+        _isProjecting = false;
+        _currentDisplayIndex = null;
+      });
+    }
+  }
 
   void _syncToPresentation() {
     if (!_isProjecting) return;

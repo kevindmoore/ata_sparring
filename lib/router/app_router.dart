@@ -11,7 +11,8 @@ class AppRouter extends RootStackRouter {
     AutoRoute(page: BracketsRoute.page),
     AutoRoute(page: ScoringRoute.page),
     AutoRoute(page: SingleRoundScoringRoute.page),
-    AutoRoute(page: RemoteDisplayRoute.page),
-    AutoRoute(page: QrScannerRoute.page),
+    AutoRoute(page: PresentationRoute.page, path: '/presentation'),
+    AutoRoute(page: RemoteDisplayRoute.page, path: '/remote-display'),
+    AutoRoute(page: QrScannerRoute.page, path: '/qr-scanner'),
   ];
 }

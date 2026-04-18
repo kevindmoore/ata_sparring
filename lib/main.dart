@@ -15,13 +15,26 @@ void main() async {
 
   // Initialize sparring package's match system (loads matches, sets up persistence & remote control)
   await initMatchSystem();
-  logMessage('main: initMatchSystem complete, matchesSignal has ${matchesSignal.value.length} matches');
+  logMessage(
+    'main: initMatchSystem complete, matchesSignal has ${matchesSignal.value.length} matches',
+  );
 
   // Load tournament-specific data (competitors)
   await loadTournamentData();
-  logMessage('main: loadTournamentData complete, loaded ${competitorsSignal.value.length} competitors');
+  logMessage(
+    'main: loadTournamentData complete, loaded ${competitorsSignal.value.length} competitors',
+  );
 
   runApp(const MyApp());
+}
+
+@pragma('vm:entry-point')
+void secondaryMain() {
+  WidgetsFlutterBinding.ensureInitialized();
+  SignalsObserver.instance = null;
+  putLumberdashToWork(withClients: [ColorizeLumberdash()]);
+
+  runApp(const MaterialApp(debugShowCheckedModeBanner: false, home: PresentationScreen()));
 }
 
 class MyApp extends StatefulWidget {
@@ -36,6 +49,12 @@ class _MyAppState extends State<MyApp> {
 
   @override
   Widget build(BuildContext context) {
+    final initialRoute = WidgetsBinding.instance.platformDispatcher.defaultRouteName;
+
+    if (initialRoute == '/presentation') {
+      return const MaterialApp(debugShowCheckedModeBanner: false, home: PresentationScreen());
+    }
+
     return MaterialApp.router(
       title: 'ATA Sparring',
       debugShowCheckedModeBanner: false,

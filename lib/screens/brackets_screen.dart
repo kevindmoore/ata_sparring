@@ -16,7 +16,9 @@ import 'package:sparring/sparring.dart'
         setActiveTeamMatch,
         RemoteModeSelector,
         RemoteModeSelectorResult,
+        ExternalDisplayHelper,
         RemoteDisplayRoute;
+import 'package:sparring/widgets/display_selection_dialog.dart';
 import 'package:ata_sparring/signals/tournament_signal.dart';
 import 'package:ata_sparring/router/app_router.gr.dart';
 import 'package:ata_sparring/services/csv_export_service.dart';
@@ -61,6 +63,37 @@ class _BracketsScreenState extends State<BracketsScreen> {
       ),
     );
     return result ?? false;
+  }
+
+  Future<void> _showExternalDisplayDialog() async {
+    final externalDisplay = ExternalDisplayHelper();
+    final displays = await externalDisplay.getScreen();
+    final isProjecting = await externalDisplay.isProjecting();
+
+    if (!mounted) return;
+
+    showDialog(
+      context: context,
+      builder: (context) {
+        return DisplaySelectionDialog(
+          displays: displays,
+          isProjecting: isProjecting,
+          currentDisplayIndex: null,
+          onStopProjecting: () => externalDisplay.disconnect(),
+          onProjectToDisplay: (index) async {
+            final displayString = displays[index];
+            int displayId;
+            try {
+              displayId = int.parse(displayString.split('.').first);
+            } catch (_) {
+              displayId = index;
+            }
+
+            await externalDisplay.connect(routeName: '/presentation', displayId: displayId);
+          },
+        );
+      },
+    );
   }
 
   @override
@@ -115,6 +148,11 @@ class _BracketsScreenState extends State<BracketsScreen> {
                 },
               ),
               IconButton(
+                icon: const Icon(Icons.cast),
+                tooltip: 'Project to Screen',
+                onPressed: _showExternalDisplayDialog,
+              ),
+              IconButton(
                 icon: const Icon(Icons.help_outline),
                 onPressed: () {
                   showDialog(
@@ -166,10 +204,7 @@ class _BracketsScreenState extends State<BracketsScreen> {
                   try {
                     await CsvExportService.exportToCsv(teams, matches);
                   } catch (error, stackTrace) {
-                    logError(
-                      'Failed to export tournament CSV: $error',
-                      stacktrace: stackTrace,
-                    );
+                    logError('Failed to export tournament CSV: $error', stacktrace: stackTrace);
                     if (!context.mounted) return;
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
