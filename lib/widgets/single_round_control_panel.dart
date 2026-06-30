@@ -15,6 +15,8 @@ class SingleRoundControlPanel extends StatelessWidget {
   final VoidCallback onToggleTimer;
   final VoidCallback onResetTimer;
   final Function(int points, bool isCompetitor1) onAddPoints;
+  final Function(bool isCompetitor1, int warnings) onUpdateWarnings;
+  final Function(bool isCompetitor1, int deductions) onUpdateDeductions;
   final VoidCallback onStartMatch;
   final VoidCallback onEndMatch;
   final VoidCallback? onResetMatch;
@@ -36,6 +38,8 @@ class SingleRoundControlPanel extends StatelessWidget {
     required this.onToggleTimer,
     required this.onResetTimer,
     required this.onAddPoints,
+    required this.onUpdateWarnings,
+    required this.onUpdateDeductions,
     required this.onStartMatch,
     required this.onEndMatch,
     this.onResetMatch,
@@ -285,8 +289,11 @@ class SingleRoundControlPanel extends StatelessWidget {
     final color = isCompetitor1 ? Colors.red : Colors.blue;
     final roundNeverStarted = timeLeft == maxTime && !isRunning;
     final shouldDisable = isMatchEnded || roundNeverStarted;
+    final warnings = isCompetitor1 ? match.team1Warnings : match.team2Warnings;
+    final deductions = isCompetitor1 ? match.team1Deductions : match.team2Deductions;
 
-    return Column(
+    final pointButtons = Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
         ElevatedButton(
           style: ElevatedButton.styleFrom(backgroundColor: color.shade100),
@@ -306,6 +313,141 @@ class SingleRoundControlPanel extends StatelessWidget {
           child: const Text('+3 Points'),
         ),
       ],
+    );
+
+    final penaltyControls = _buildPenaltyControls(
+      context,
+      color,
+      warnings,
+      deductions,
+      shouldDisable,
+      isCompetitor1,
+    );
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: isCompetitor1
+          ? [pointButtons, const SizedBox(width: 12), penaltyControls]
+          : [penaltyControls, const SizedBox(width: 12), pointButtons],
+    );
+  }
+
+  Widget _buildPenaltyControls(
+    BuildContext context,
+    MaterialColor color,
+    int warnings,
+    int deductions,
+    bool shouldDisable,
+    bool isCompetitor1,
+  ) {
+    return Container(
+      width: 148,
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: Colors.grey.shade50,
+        border: Border.all(color: color.shade300, width: 1.5),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Penalties',
+            textAlign: TextAlign.center,
+            style: Theme.of(
+              context,
+            ).textTheme.labelLarge?.copyWith(color: color.shade800, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 8),
+          _buildPenaltyRow(
+            count: warnings,
+            countLabel: 'Contact',
+            removeTooltip: 'Remove contact warning',
+            actionLabel: '+ Contact',
+            actionIcon: Icons.warning_amber_rounded,
+            actionColor: Colors.orange,
+            onRemove: shouldDisable || warnings == 0
+                ? null
+                : () => onUpdateWarnings(isCompetitor1, warnings - 1),
+            onAdd: shouldDisable ? null : () => onUpdateWarnings(isCompetitor1, warnings + 1),
+          ),
+          const Divider(height: 16),
+          _buildPenaltyRow(
+            count: deductions,
+            countLabel: 'Non-contact',
+            removeTooltip: 'Remove non-contact warning',
+            actionLabel: '+ Warning',
+            actionIcon: Icons.report_gmailerrorred_outlined,
+            actionColor: Colors.redAccent,
+            onRemove: shouldDisable || deductions == 0
+                ? null
+                : () => onUpdateDeductions(isCompetitor1, deductions - 1),
+            onAdd: shouldDisable ? null : () => onUpdateDeductions(isCompetitor1, deductions + 1),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPenaltyRow({
+    required int count,
+    required String countLabel,
+    required String removeTooltip,
+    required String actionLabel,
+    required IconData actionIcon,
+    required Color actionColor,
+    required VoidCallback? onRemove,
+    required VoidCallback? onAdd,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(child: Text(countLabel)),
+            _buildCountBadge(count),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Row(
+          children: [
+            IconButton.filledTonal(
+              tooltip: removeTooltip,
+              onPressed: onRemove,
+              icon: const Icon(Icons.undo, size: 18),
+              visualDensity: VisualDensity.compact,
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: actionColor,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  visualDensity: VisualDensity.compact,
+                ),
+                onPressed: onAdd,
+                icon: Icon(actionIcon, size: 18),
+                label: FittedBox(child: Text(actionLabel)),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCountBadge(int count) {
+    return Container(
+      constraints: const BoxConstraints(minWidth: 28),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(color: Colors.black87, borderRadius: BorderRadius.circular(8)),
+      child: Text(
+        '$count',
+        textAlign: TextAlign.center,
+        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+      ),
     );
   }
 }

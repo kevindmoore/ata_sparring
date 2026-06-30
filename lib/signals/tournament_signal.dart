@@ -1002,6 +1002,10 @@ void resetTournamentMatch(String matchId) {
     winnerId: null,
     team1Score: 0,
     team2Score: 0,
+    team1Warnings: 0,
+    team2Warnings: 0,
+    team1Deductions: 0,
+    team2Deductions: 0,
     team1RoundScores: const {},
     team2RoundScores: const {},
   );

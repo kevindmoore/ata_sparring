@@ -1,6 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sparring/sparring.dart' show MatchType, MatchStatus, byeId;
-import 'package:sparring/signals/match_signal.dart' show updateMatchScore;
+import 'package:sparring/signals/match_signal.dart'
+    show
+        nextRound,
+        recordContactWarning,
+        recordNonContactWarning,
+        updateMatchScore,
+        updateMatchWarnings;
 import 'package:ata_sparring/signals/tournament_signal.dart';
 
 void main() {
@@ -218,6 +224,88 @@ void main() {
       expect(updatedMatch.team1Score, 10);
       expect(updatedMatch.team2Score, 5);
       expect(updatedMatch.team1RoundScores[1], 10);
+    });
+
+    test('Non-contact warnings award opponent points after first warning', () {
+      addCompetitor('Alice');
+      addCompetitor('Bob');
+      generateBrackets();
+
+      final match = matchesSignal.value.where((m) => m.type == MatchType.sparring).first;
+      updateMatchScore(match.id, 6, 4, 1, 6, 4);
+      updateMatchWarnings(match.id, true, 2);
+      recordNonContactWarning(match.id, true);
+
+      var updatedMatch = matchesSignal.value.firstWhere((m) => m.id == match.id);
+      expect(updatedMatch.team1Warnings, 2);
+      expect(updatedMatch.team1Deductions, 1);
+      expect(updatedMatch.team1RoundScores[1], 6);
+      expect(updatedMatch.team1Score, 6);
+      expect(updatedMatch.team2Score, 4);
+
+      recordNonContactWarning(match.id, true);
+
+      updatedMatch = matchesSignal.value.firstWhere((m) => m.id == match.id);
+      expect(updatedMatch.team1Deductions, 2);
+      expect(updatedMatch.team1Score, 6);
+      expect(updatedMatch.team2RoundScores[1], 5);
+      expect(updatedMatch.team2Score, 5);
+    });
+
+    test('Next round clears contact and non-contact warnings without changing points', () {
+      addCompetitor('Alice');
+      addCompetitor('Bob');
+      generateBrackets();
+
+      final match = matchesSignal.value.where((m) => m.type == MatchType.sparring).first;
+      updateMatchScore(match.id, 6, 4, 1, 6, 4);
+      updateMatchWarnings(match.id, true, 2);
+      recordNonContactWarning(match.id, true);
+      recordNonContactWarning(match.id, true);
+
+      nextRound(match.id);
+
+      final updatedMatch = matchesSignal.value.firstWhere((m) => m.id == match.id);
+      expect(updatedMatch.currentRound, 2);
+      expect(updatedMatch.team1Warnings, 0);
+      expect(updatedMatch.team1Deductions, 0);
+      expect(updatedMatch.team1RoundScores[1], 6);
+      expect(updatedMatch.team1Score, 6);
+      expect(updatedMatch.team2Score, 5);
+    });
+
+    test('First contact warning awards opponent one point', () {
+      addCompetitor('Alice');
+      addCompetitor('Bob');
+      generateBrackets();
+
+      final match = matchesSignal.value.where((m) => m.type == MatchType.sparring).first;
+      updateMatchScore(match.id, 3, 2, 1, 3, 2);
+      recordContactWarning(match.id, true);
+
+      final updatedMatch = matchesSignal.value.firstWhere((m) => m.id == match.id);
+      expect(updatedMatch.team1Warnings, 1);
+      expect(updatedMatch.team2RoundScores[1], 3);
+      expect(updatedMatch.team1Score, 3);
+      expect(updatedMatch.team2Score, 3);
+      expect(updatedMatch.status, MatchStatus.pending);
+    });
+
+    test('Second contact warning applies disqualification scoring', () {
+      addCompetitor('Alice');
+      addCompetitor('Bob');
+      generateBrackets();
+
+      final match = matchesSignal.value.where((m) => m.type == MatchType.sparring).first;
+      recordContactWarning(match.id, true);
+      recordContactWarning(match.id, true);
+
+      final updatedMatch = matchesSignal.value.firstWhere((m) => m.id == match.id);
+      expect(updatedMatch.team1Warnings, 2);
+      expect(updatedMatch.team1RoundScores[1], 0);
+      expect(updatedMatch.team1Score, 0);
+      expect(updatedMatch.team2RoundScores[1], 2);
+      expect(updatedMatch.team2Score, 2);
     });
 
     test('Complete Tournament Match advances winner', () {

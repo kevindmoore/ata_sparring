@@ -478,6 +478,76 @@ class _SingleRoundScoringScreenState extends State<SingleRoundScoringScreen> {
       });
     }
 
+    void updateWarnings(bool isCompetitor1, int warnings) {
+      final freshMatch = matchesSignal.value.firstWhere(
+        (m) => m.id == match.id,
+        orElse: () => match,
+      );
+      final currentWarnings = isCompetitor1 ? freshMatch.team1Warnings : freshMatch.team2Warnings;
+      if (warnings > currentWarnings) {
+        recordContactWarning(match.id, isCompetitor1);
+      } else {
+        updateMatchWarnings(match.id, isCompetitor1, warnings);
+      }
+
+      final updatedMatch = matchesSignal.value.firstWhere(
+        (m) => m.id == match.id,
+        orElse: () => freshMatch,
+      );
+      final updatedWarnings = isCompetitor1
+          ? updatedMatch.team1Warnings
+          : updatedMatch.team2Warnings;
+      if (updatedWarnings >= 2) {
+        final winnerId = isCompetitor1 ? updatedMatch.team2Id : updatedMatch.team1Id;
+        if (winnerId != null) {
+          _timer?.cancel();
+          _isRunning.value = false;
+          if (mounted) {
+            setState(() {
+              _isMatchEnded = true;
+              _matchEndMessage = 'DISQUALIFIED';
+            });
+            TournamentForegroundService.stopService();
+          }
+          completeTournamentMatch(updatedMatch.id, winnerId);
+        }
+      }
+
+      Future.delayed(Duration.zero, () {
+        _syncToPresentation();
+        syncStateToRemote(
+          timeLeft: _timeLeft.value,
+          isMatchEnded: _isMatchEnded,
+          matchEndMessage: _matchEndMessage,
+          useWhiteInsteadOfBlue: useWhiteInsteadOfBlueSignal.peek(),
+        );
+      });
+    }
+
+    void updateDeductions(bool isCompetitor1, int deductions) {
+      final freshMatch = matchesSignal.value.firstWhere(
+        (m) => m.id == match.id,
+        orElse: () => match,
+      );
+      final currentDeductions = isCompetitor1
+          ? freshMatch.team1Deductions
+          : freshMatch.team2Deductions;
+      if (deductions > currentDeductions) {
+        recordNonContactWarning(match.id, isCompetitor1);
+      } else {
+        updateMatchDeductions(match.id, isCompetitor1, deductions);
+      }
+      Future.delayed(Duration.zero, () {
+        _syncToPresentation();
+        syncStateToRemote(
+          timeLeft: _timeLeft.value,
+          isMatchEnded: _isMatchEnded,
+          matchEndMessage: _matchEndMessage,
+          useWhiteInsteadOfBlue: useWhiteInsteadOfBlueSignal.peek(),
+        );
+      });
+    }
+
     bool canStartMatch() {
       final roster1Size = widget.participant1.roster.length;
       final roster2Size = widget.participant2.roster.length;
@@ -706,6 +776,8 @@ class _SingleRoundScoringScreenState extends State<SingleRoundScoringScreen> {
                 onToggleTimer: _toggleTimer,
                 onResetTimer: _resetTimer,
                 onAddPoints: addPoints,
+                onUpdateWarnings: updateWarnings,
+                onUpdateDeductions: updateDeductions,
                 onStartMatch: startMatch,
                 onEndMatch: () async {
                   final c1RoundScore = match.team1RoundScores[match.currentRound] ?? 0;

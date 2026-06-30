@@ -1,0 +1,28 @@
+PODS:
+  - external_display (0.0.1):
+    - FlutterMacOS
+  - flutter_file_manager_macos (0.0.1):
+    - FlutterMacOS
+  - FlutterMacOS (1.0.0)
+
+DEPENDENCIES:
+  - external_display (from `Flutter/ephemeral/.symlinks/plugins/external_display/macos`)
+  - flutter_file_manager_macos (from `Flutter/ephemeral/.symlinks/plugins/flutter_file_manager_macos/macos`)
+  - FlutterMacOS (from `Flutter/ephemeral`)
+
+EXTERNAL SOURCES:
+  external_display:
+    :path: Flutter/ephemeral/.symlinks/plugins/external_display/macos
+  flutter_file_manager_macos:
+    :path: Flutter/ephemeral/.symlinks/plugins/flutter_file_manager_macos/macos
+  FlutterMacOS:
+    :path: Flutter/ephemeral
+
+SPEC CHECKSUMS:
+  external_display: fb11a14f58da34982acdd82c5fc7b11f7f34e4c1
+  flutter_file_manager_macos: 45c6a349b742ca01da6a7142721b86de88035648
+  FlutterMacOS: d0db08ddef1a9af05a5ec4b724367152bb0500b1
+
+PODFILE CHECKSUM: 54d867c82ac51cbd61b565781b9fada492027009
+
+COCOAPODS: 1.16.2

@@ -23,6 +23,8 @@ import 'package:ata_sparring/signals/tournament_signal.dart';
 import 'package:ata_sparring/router/app_router.gr.dart';
 import 'package:ata_sparring/services/csv_export_service.dart';
 
+enum _SpreadsheetExportAction { save, share }
+
 @RoutePage()
 class BracketsScreen extends StatefulWidget {
   const BracketsScreen({super.key});
@@ -94,6 +96,67 @@ class _BracketsScreenState extends State<BracketsScreen> {
         );
       },
     );
+  }
+
+  Future<void> _exportTournamentSpreadsheet(
+    BuildContext context,
+    List<Team> teams,
+    List<TeamMatch> matches,
+  ) async {
+    if (matches.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No matches to export'), duration: Duration(seconds: 2)),
+      );
+      return;
+    }
+
+    final action = await showDialog<_SpreadsheetExportAction>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Export Spreadsheet'),
+        content: const Text('Choose how you want to export the tournament CSV.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, _SpreadsheetExportAction.save),
+            child: const Text('Save to Device'),
+          ),
+          ElevatedButton.icon(
+            onPressed: () => Navigator.pop(ctx, _SpreadsheetExportAction.share),
+            icon: const Icon(Icons.ios_share),
+            label: const Text('Share'),
+          ),
+        ],
+      ),
+    );
+
+    if (action == null) return;
+
+    try {
+      switch (action) {
+        case _SpreadsheetExportAction.save:
+          final path = await CsvExportService.saveToCsv(teams, matches);
+          if (!context.mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Saved spreadsheet to $path'),
+              duration: const Duration(seconds: 4),
+            ),
+          );
+          break;
+        case _SpreadsheetExportAction.share:
+          await CsvExportService.shareCsv(teams, matches);
+          break;
+      }
+    } catch (error, stackTrace) {
+      logError('Failed to export tournament CSV: $error', stacktrace: stackTrace);
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not export tournament results'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+    }
   }
 
   @override
@@ -188,32 +251,9 @@ class _BracketsScreenState extends State<BracketsScreen> {
                 },
               ),
               IconButton(
-                icon: const Icon(Icons.share),
-                tooltip: 'Export Results',
-                onPressed: () async {
-                  if (matches.isEmpty) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('No matches to export'),
-                        duration: Duration(seconds: 2),
-                      ),
-                    );
-                    return;
-                  }
-
-                  try {
-                    await CsvExportService.exportToCsv(teams, matches);
-                  } catch (error, stackTrace) {
-                    logError('Failed to export tournament CSV: $error', stacktrace: stackTrace);
-                    if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Could not export tournament results'),
-                        duration: Duration(seconds: 2),
-                      ),
-                    );
-                  }
-                },
+                icon: const Icon(Icons.table_chart),
+                tooltip: 'Export Spreadsheet',
+                onPressed: () => _exportTournamentSpreadsheet(context, teams, matches),
               ),
             ],
             bottom: const TabBar(
@@ -344,7 +384,7 @@ class _BracketsScreenState extends State<BracketsScreen> {
         return SingleChildScrollView(
           child: Column(
             children: [
-              if (isComplete) _buildPlacementsSummary(context, competitors, type),
+              if (isComplete) _buildPlacementsSummary(context, competitors, teams, matches, type),
               if (hasThirdPlaceMatch) _buildThirdPlaceMatchCard(context, thirdPlaceMatch, teams),
               SizedBox(
                 height: bracketHeight > minBracketHeight ? bracketHeight : minBracketHeight,
@@ -624,6 +664,8 @@ class _BracketsScreenState extends State<BracketsScreen> {
   Widget _buildPlacementsSummary(
     BuildContext context,
     List<Competitor> competitors,
+    List<Team> teams,
+    List<TeamMatch> allMatches,
     MatchType type,
   ) {
     // Only show placements if the tournament is actually complete
@@ -692,9 +734,78 @@ class _BracketsScreenState extends State<BracketsScreen> {
             _buildPlacementRow('🥉', '3rd Place', third.name, const Color(0xFFCD7F32)),
           if (fourth != null)
             _buildPlacementRow('', '4th Place', fourth.name, Colors.grey.shade600),
+          const SizedBox(height: 16),
+          _buildCompletedMatchRecord('Final Match', finalsMatch),
+          if (has3rdPlaceMatch) ...[
+            const SizedBox(height: 8),
+            _buildCompletedMatchRecord('3rd Place Match', thirdPlaceMatch),
+          ],
+          const SizedBox(height: 16),
+          Align(
+            alignment: Alignment.centerRight,
+            child: ElevatedButton.icon(
+              onPressed: () => _exportTournamentSpreadsheet(context, teams, allMatches),
+              icon: const Icon(Icons.table_chart),
+              label: const Text('Export Spreadsheet'),
+            ),
+          ),
         ],
       ),
     );
+  }
+
+  Widget _buildCompletedMatchRecord(String label, TeamMatch match) {
+    final winnerName = match.winnerId == match.team1Id ? match.name1 : match.name2;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Colors.amber.shade200),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: const TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 6),
+          Text(
+            '${match.name1 ?? 'TBD'} ${match.team1Score} - ${match.team2Score} ${match.name2 ?? 'TBD'}',
+          ),
+          if (winnerName != null) Text('Winner: $winnerName'),
+          if (_hasPenalties(match)) ...[
+            const SizedBox(height: 4),
+            Text(
+              _formatPenaltyLine(
+                match.name1 ?? 'Team 1',
+                match.team1Warnings,
+                match.team1Deductions,
+              ),
+            ),
+            Text(
+              _formatPenaltyLine(
+                match.name2 ?? 'Team 2',
+                match.team2Warnings,
+                match.team2Deductions,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  bool _hasPenalties(TeamMatch match) {
+    return match.team1Warnings > 0 ||
+        match.team2Warnings > 0 ||
+        match.team1Deductions > 0 ||
+        match.team2Deductions > 0;
+  }
+
+  String _formatPenaltyLine(String name, int warnings, int deductions) {
+    return '$name: $warnings contact warning${warnings == 1 ? '' : 's'}, '
+        '$deductions non-contact warning${deductions == 1 ? '' : 's'}';
   }
 
   Widget _buildPlacementRow(String emoji, String place, String name, Color color) {
